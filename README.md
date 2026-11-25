@@ -14,7 +14,7 @@ An image cropper for [Expo Exact](https://github.com/expo/exact), written in Con
 - **Handles.** Four corners, and four edges when the shape is free. A locked shape stays locked. When a handle is let go, the frame grows back to the stage's size around what it keeps.
 - **Quarter turns and mirroring**, which move the kept part with the picture.
 - **Keyboard.** The arrows move the picture or the focused handle (Shift for bigger steps), plus and minus zoom.
-- **Accessibility.** Each handle is a slider with its name and the crop's size as its value, which a screen reader can adjust. The picture is a labelled group. The tools are labelled buttons, 48 points. The shade and grid are hidden from screen readers.
+- **Accessibility.** Each handle is a slider with its name and the crop's size as its value, which a screen reader can adjust (a corner moves sideways, an edge its own way). No screen reader was tried by hand. The picture is a labelled group. The tools are labelled buttons, 48 points. The shade and grid are hidden from screen readers.
 - **No words of its own.** Every label comes from your `CropStrings`.
 - **Light and dark** through platform colour roles; the shade over the photo is black in both.
 - **Right to left.** The tools follow the page's direction. The stage does not mirror, since a photo has no reading direction.
@@ -28,9 +28,9 @@ What was run for 0.1.0, with the example on Exact `e2a98fb3`:
 
 | Host | Status |
 | --- | --- |
-| Web | Run: `verify web` clean (12 tests, light and dark, two widths, accessibility tree, largest text). |
-| Linux | Run: 7 tests pass (the other 5 drive pinch, wheel, keys and the file written, on the web only). |
-| Android | Run on an emulator (API 35): two real fingers' pinch and one's pan, handles, turn, the written crop, light, dark and Arabic. No phone. |
+| Web | Run: `verify web` clean (13 tests, light and dark, two widths, accessibility tree, largest text). |
+| Linux | Run: 8 tests pass (the other 5 drive pinch, wheel, keys and the file written, on the web only). |
+| Android | Run on an emulator (API 35): two real fingers' pinch and one's pan, handles, turn, the written crop, a crop opened again, light, dark and Arabic. No phone. |
 | iOS | Compiles for the simulator. Not run. |
 | macOS, Windows | Not built, not run. |
 
@@ -151,7 +151,7 @@ Contract components have no optional props: pass every one.
 | `aspect` | `string` | `"free"`, `"original"`, or a ratio as `"4:3"`. Text that is no ratio is free. A change reframes about the same middle. |
 | `shape` | `string` | `"rect"` or `"circle"`. A circle is always 1:1, whatever `aspect` says. The file written is the square around it, since most formats have no transparency: round it where you show it. |
 | `minSize` | `number` | The fewest picture pixels on a side. It ends the zoom and the handles. A picture smaller than it has no zoom. |
-| `start` | `option<CropRect>` | Where to open: a rect `change` sent before, to edit it again. `none` opens at the largest crop, in the middle. It is read when a picture loads, not after. |
+| `start` | `option<CropRect>` | Where to open: a rect `change` sent before, to edit it again. `none` opens at the largest crop, in the middle. Under a locked aspect, a rect of another shape is cut to it about its middle. It is read when a picture loads, not after. |
 | `strings` | `CropStrings` | Every word. |
 | `tools` | `string[]` | The buttons under the stage, in this order: `"rotate"` (two buttons), `"flip"`, `"zoom"` (two), `"reset"`. `[]` draws no bar. |
 
@@ -207,10 +207,10 @@ tap "crop-picture" drag 30 0 mouse
 
 ### Limits
 
-- Exact's `agent android` pinch sends all its steps before a frame is drawn, and the scroller ends each at the last drawn frame's extent, so a driven pinch lands toward the top left there. Fingers do not.
-- A quick pinch from the whole picture on Android may land a few pixels toward the top left of where it was pinched, for the same reason.
+- On Android a quick pinch can land toward the top left of where it was pinched: two injected fingers zooming a 1200 by 900 picture about its middle landed at 221, 166 where 240, 180 is exact, and Exact's `agent android` pinch lands further off. The likely cause, from reading Exact and not confirmed, is that a move is ended at the last drawn frame's extent.
 - A component that owns a task cannot be used in a data-sized `for` or a virtualized list.
-- The picture is measured by the host's image decoder, which draws it upright. Where a host draws a photo's EXIF orientation differently from its `transformImage`, the two would disagree; none of those tested did with the pictures tested.
+- The picture is measured by the host's image decoder, which draws it upright. Where a host draws a photo's EXIF orientation differently from its `transformImage`, the two would disagree. Photos with an EXIF rotation were not tested for 0.1.0, and nor were photos from a camera's full size.
+- While a new `src` loads the tools and the frame are gone, and the last `change` is still the picture's before: an app that saves clears its rect when it changes `src`.
 
 ## `exact-crop/data`
 
@@ -221,7 +221,7 @@ Writes what `rect` keeps of `src` and resolves to the written path. A data modul
 | Option | Type | Meaning |
 | --- | --- | --- |
 | `width` | `number` | The most pixels across; the height follows. A smaller crop is not enlarged. |
-| `format` | `"jpeg"`, `"png"`, `"webp"`, `"heic"` | Unsaid, the source's own where the host writes it, else JPEG. |
+| `format` | `"jpeg"` (or `"jpg"`), `"png"`, `"webp"`, `"heic"` | Unsaid, the source's own where the host writes it, else JPEG. |
 | `quality` | `number` | 0 to 1. The host's 0.9 unsaid. |
 | `metadata` | `"keep"`, `"no-location"`, `"none"` | What to keep of the photo's EXIF. The host's `keep` unsaid, so a shared photo keeps its GPS position: pass `"no-location"` or `"none"` before uploading. |
 | `to` | `string` | The `app:/` file to write; its folder is made. Unsaid, one under `app:/tmp/exact-crop` named after the source and the crop, so the same crop is the same file and another crop is another name (an `image` showing it is never stale). Replace a source in place and you need a `to` of your own. A name with no extension gains the format's. |

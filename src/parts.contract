@@ -78,9 +78,11 @@ component CropTool
   view
     button press=press disabled=off aria-label=label appearance="none" background-color="transparent" width=48 height=48 padding=0 display="flex" align-items="center" justify-content="center" border-radius=24 opacity=(off ? 0.35 : 1) testId=testId
       if icon == "zoom-in"
-        image "symbol:add" width=24 height=24 color="-exact-label" aria-hidden=true
+        svg viewBox="0 0 24 24" width=24 height=24 color="-exact-label" aria-hidden=true
+          path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width=1.8 stroke-linecap="round"
       else if icon == "zoom-out"
-        image "symbol:minus-circle" width=24 height=24 color="-exact-label" aria-hidden=true
+        svg viewBox="0 0 24 24" width=24 height=24 color="-exact-label" aria-hidden=true
+          path d="M5 12h14" fill="none" stroke="currentColor" stroke-width=1.8 stroke-linecap="round"
       else if icon == "reset"
         image "symbol:history" width=24 height=24 color="-exact-label" aria-hidden=true
       else if icon == "flip"

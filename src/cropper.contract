@@ -62,12 +62,16 @@ component ImageCropper
   // here. A host that takes the offsets before the zoom ends them at the old
   // zoom's extent, and every host rounds them.
   state echoes = 0
+  // The aspect and shape last framed: a `change` task also runs when it starts,
+  // which is not a change and would undo `start`.
+  state framedAs = ""
   // A mouse dragging the picture.
   state grabbed = false
   state grabLeft = 0
   state grabTop = 0
 
-  derive ready = rawW > 0 and stageW > 0 and frameBox.width > 0
+  // Not while another picture loads: what is framed is still the last one's.
+  derive ready = rawOf == src and rawW > 0 and stageW > 0 and frameBox.width > 0
   derive w = turns % 2 == 0 ? rawW : rawH
   derive h = turns % 2 == 0 ? rawH : rawW
   derive ratio = cropRatio(aspect, shape, w, h)
@@ -100,6 +104,7 @@ component ImageCropper
     let f = fitBox(b.width / b.height, sw, sh, stageInset())
     let cover = max(f.width / pw, f.height / ph)
     let scale = f.width / b.width
+    held = ""
     frameBox = f
     base = cover
     put(max(1, scale / cover), b.left * scale, b.top * scale)
@@ -109,12 +114,20 @@ component ImageCropper
     tell(b, w, h, turns, flipped)
   // The whole picture, or the most of it the aspect takes.
   action begin(iw: number, ih: number, sw: number, sh: number)
+    framedAs = `${aspect} ${shape}`
     match start
       case some(s)
         let sideways = (s.rotate / 90) % 2 == 1
         let pw = sideways ? ih : iw
         let ph = sideways ? iw : ih
-        let b = boxAbout(s.x + s.width / 2, s.y + s.height / 2, clampTo(s.width, 1, pw), clampTo(s.height, 1, ph), pw, ph)
+        let r = cropRatio(aspect, shape, pw, ph)
+        // A rect of another shape gives way to the aspect; one that only a
+        // whole pixel keeps from it opens as it was sent.
+        let off = max(s.width - s.height * r, s.height * r - s.width)
+        let fits = r == 0 or off <= max(1, r)
+        let bw = clampTo((fits ? s.width : min(s.width, s.height * r)), 1, pw)
+        let bh = clampTo((fits ? s.height : bw / r), 1, ph)
+        let b = boxAbout(s.x + s.width / 2, s.y + s.height / 2, bw, bh, pw, ph)
         turns = (s.rotate / 90) % 4
         flipped = s.flip
         show(b, pw, ph, sw, sh)
@@ -151,8 +164,10 @@ component ImageCropper
     failed(why)
   // Another aspect or shape, about the same middle.
   action reshaped
-    if rawW > 0 and stageW > 0 and frameBox.width > 0 and ratio != 0
-      keep(largest(ratio, kept.left + kept.width / 2, kept.top + kept.height / 2, w, h))
+    if rawOf == src and rawW > 0 and stageW > 0 and frameBox.width > 0 and framedAs != `${aspect} ${shape}`
+      framedAs = `${aspect} ${shape}`
+      if ratio != 0
+        keep(largest(ratio, kept.left + kept.width / 2, kept.top + kept.height / 2, w, h))
   task reshape key=`${aspect} ${shape}`
     change(reshaped)
 
@@ -192,7 +207,7 @@ component ImageCropper
     let z = clampTo(zoom * by, 1, maxZoom)
     goTo(z, (left + fx) * z / zoom - fx, (top + fy) * z / zoom - fy)
   action zoomed(by: number)
-    if ready
+    if ready and held == ""
       zoomBy(by, frameBox.width / 2, frameBox.height / 2)
 
   // A plain wheel zooms about the pointer; a Control-held wheel, which is a
@@ -220,7 +235,7 @@ component ImageCropper
   // The keys on the picture: the arrows move the frame over it the way they
   // point, by 8 points or, with Shift, 40; plus and minus zoom.
   action steer(key: string, e: KeyboardEvent)
-    if ready
+    if ready and held == ""
       let step = e.shiftKey ? 40 : 8
       let dx = key == "ArrowRight" ? step : (key == "ArrowLeft" ? 0 - step : 0)
       let dy = key == "ArrowDown" ? step : (key == "ArrowUp" ? 0 - step : 0)
@@ -248,7 +263,6 @@ component ImageCropper
   action letGo(name: string, e: PointerEvent)
     if held == name
       keep(live)
-      held = ""
   action abandon(name: string, e: PointerEvent)
     held = ""
   action nudge(name: string, key: string, e: KeyboardEvent)

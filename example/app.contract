@@ -23,6 +23,9 @@ component Example
   state picked = ""
   state broken = false
   state choice = "free"
+  // A closed cropper, and where the next one opens.
+  state closed = false
+  state startAt: option<CropRect> = none
   state rect = CropRect(x=0, y=0, width=0, height=0, rotate=0, flip=false, pictureWidth=0, pictureHeight=0)
   derive src = picked == "" ? sample.path : picked
   derive result = match cropped { case some(r) => r.path, case none => "" }
@@ -37,11 +40,18 @@ component Example
   action choose(name: string)
     choice = name
   action took(files: Picked[])
+    startAt = none
     picked = match files.at(0) { case some(f) => f.path, case none => picked }
   action choosePicture
     showPicker("pick")
   action useSample
+    startAt = none
     picked = ""
+  action shut
+    startAt = some(rect)
+    closed = true
+  action reopen
+    closed = false
   action save
     send cropped = cropPicture(src, rect, 800)
   action landed
@@ -59,6 +69,12 @@ component Example
             input type="file" id="pick" accept="image/*" display="none" change=took aria-label=t("choose") testId="pick"
             button press=choosePicture buttonStyle="bordered" testId="choose"
               text t("choose")
+            if closed
+              button press=reopen buttonStyle="bordered" testId="reopen"
+                text t("reopen")
+            else
+              button press=shut disabled=(rect.width == 0) buttonStyle="bordered" testId="shut"
+                text t("shut")
             if picked != ""
               button press=useSample buttonStyle="bordered" testId="use-sample"
                 text t("sample")
@@ -66,9 +82,13 @@ component Example
             for c in ["free", "square", "wide", "circle"] key=c
               button press=choose(c) role="radio" aria-checked=(choice == c) testId=`shape-${c}`
                 text (c == "free" ? t("free") : (c == "square" ? t("square") : (c == "wide" ? t("wide") : t("circle"))))
-          if src != ""
-            ImageCropper(id="crop", src=src, aspect=(choice == "wide" ? "4:3" : (choice == "square" ? "1:1" : "free")), shape=(choice == "circle" ? "circle" : "rect"), minSize=64, start=none, strings=words(), tools=["rotate", "flip", "zoom", "reset"], change=changed, failed=unreadable)
-          text (notice != "" ? notice : rectText(rect)) role="status" padding="4px 16px 12px" font="-exact-footnote" color="-exact-secondary-label" text-align="center" font-variant-numeric="tabular-nums" testId="status"
+          if src != "" and not closed
+            ImageCropper(id="crop", src=src, aspect=(choice == "wide" ? "4:3" : (choice == "square" ? "1:1" : "free")), shape=(choice == "circle" ? "circle" : "rect"), minSize=64, start=startAt, strings=words(), tools=["rotate", "flip", "zoom", "reset"], change=changed, failed=unreadable)
+          // Numbers read left to right in Arabic too.
+          if notice != ""
+            text notice role="status" padding="4px 16px 12px" font="-exact-footnote" color="-exact-secondary-label" text-align="center" font-variant-numeric="tabular-nums" testId="status"
+          else
+            text rectText(rect) role="status" direction="ltr" padding="4px 16px 12px" font="-exact-footnote" color="-exact-secondary-label" text-align="center" font-variant-numeric="tabular-nums" testId="status"
       dialog id="result" aria-label=t("result") closedby="any" max-width="calc(100% - 32px)" box-sizing="border-box" padding=16 background-color="-exact-background" border="1px solid -exact-separator" border-radius=16 testId="result"
         column gap=12 align-items="center"
           if result != ""

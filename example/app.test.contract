@@ -150,3 +150,24 @@ test "the crop is written and shown" on web
   clock data
   clock settle
   expect tree has "result-image"
+
+test "a crop is opened again where it was left"
+  clock data
+  clock settle
+  tap "shape-square"
+  clock settle
+  tap "crop-rotate-right"
+  clock settle
+  tap "crop-flip"
+  clock settle
+  tap "crop-zoom-in"
+  clock settle
+  expect text "status" == "90, 240, 720 × 720"
+  tap "shut"
+  clock settle
+  expect tree missing "crop-picture"
+  tap "reopen"
+  clock settle
+  expect text "status" == "90, 240, 720 × 720"
+  expect state rect.rotate == 90
+  expect state rect.flip == true

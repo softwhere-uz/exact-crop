@@ -2,6 +2,8 @@
   "title": "Crop a photo",
   "choose": "Choose a photo",
   "sample": "Sample",
+  "shut": "Close the photo",
+  "reopen": "Edit again",
   "done": "Crop",
   "aspect": "Shape",
   "free": "Free",
