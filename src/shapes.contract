@@ -1,0 +1,42 @@
+// exact-crop: the records the cropper reads and sends.
+
+// What is kept of the picture, in whole pixels of the picture as it stands
+// after its turn and mirroring (`pictureWidth` by `pictureHeight`). `rotate`
+// is clockwise degrees: 0, 90, 180 or 270; `flip` mirrors left and right
+// after the turn. `crop()` in exact-crop/data takes it as it is, and a
+// cropper opens at it again through `start`.
+shape CropRect
+  x: number
+  y: number
+  width: number
+  height: number
+  rotate: number
+  flip: bool
+  pictureWidth: number
+  pictureHeight: number
+
+// Every word a person hears. `size` has `{width}` and `{height}` in it.
+shape CropStrings
+  picture: string
+  size: string
+  topLeft: string
+  top: string
+  topRight: string
+  right: string
+  bottomRight: string
+  bottom: string
+  bottomLeft: string
+  left: string
+  rotateLeft: string
+  rotateRight: string
+  flip: string
+  zoomIn: string
+  zoomOut: string
+  reset: string
+
+// A box: of the stage in points, or of the picture in pixels.
+shape CropBox
+  left: number
+  top: number
+  width: number
+  height: number

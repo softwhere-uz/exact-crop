@@ -1,0 +1,120 @@
+// exact-crop: what is drawn over the picture, and the tools under it.
+
+use CropBox, CropStrings from "./shapes.contract"
+use pxOf from "./geometry.contract"
+
+fn handleLabel(s: CropStrings, name: string): string = name == "top-left" ? s.topLeft : (name == "top" ? s.top : (name == "top-right" ? s.topRight : (name == "right" ? s.right : (name == "bottom-right" ? s.bottomRight : (name == "bottom" ? s.bottom : (name == "bottom-left" ? s.bottomLeft : s.left))))))
+fn handleCursor(name: string): string = name == "top" or name == "bottom" ? "ns-resize" : (name == "left" or name == "right" ? "ew-resize" : (name == "top-left" or name == "bottom-right" ? "nwse-resize" : "nesw-resize"))
+fn handleX(name: string, b: CropBox): number = name.endsWith("left") ? b.left : (name.endsWith("right") ? b.left + b.width : b.left + b.width / 2)
+fn handleY(name: string, b: CropBox): number = name.startsWith("top") ? b.top : (name.startsWith("bottom") ? b.top + b.height : b.top + b.height / 2)
+
+// Where a handle is, as a percentage across the picture (a top or bottom edge: down it).
+fn handlePart(name: string, b: CropBox, w: number, h: number): number = round(name == "top" or name == "bottom" ? 100 * handleY(name, b) / max(1, h) : 100 * handleX(name, b) / max(1, w))
+
+// Drawn over a photo, which has no light or dark: a black shade and white
+// lines in both, the shade a little deeper in the dark.
+fn shade(): string = "light-dark(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.65))"
+fn lineColor(): string = "light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.9))"
+fn gridColor(): string = "light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.5))"
+fn handleColor(): string = "light-dark(white, rgb(242, 242, 247))"
+fn handleEdge(): string = "light-dark(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.5))"
+
+// The shade around the frame, its outline and the thirds. A circle's shade is
+// a round frame's border, as thick as the stage, whose inner edge is the
+// circle; every host draws a rounded border. No touch is taken here.
+component CropFrame
+  props
+    id: string
+    box: CropBox
+    stageW: number
+    stageH: number
+    circle: bool
+    grid: bool
+  derive b = box
+  derive reach = max(stageW, stageH)
+  view
+    view position="absolute" inset=0 overflow="hidden" pointer-events="none" aria-hidden=true
+      if circle
+        view position="absolute" left=pxOf(b.left - reach) top=pxOf(b.top - reach) width=pxOf(b.width + 2 * reach) height=pxOf(b.height + 2 * reach) box-sizing="border-box" border-width=pxOf(reach) border-style="solid" border-color=shade() border-radius=pxOf(reach + b.width / 2)
+      else
+        view position="absolute" left=0 right=0 top=0 height=pxOf(b.top) background-color=shade()
+        view position="absolute" left=0 right=0 top=pxOf(b.top + b.height) bottom=0 background-color=shade()
+        view position="absolute" left=0 top=pxOf(b.top) width=pxOf(b.left) height=pxOf(b.height) background-color=shade()
+        view position="absolute" left=pxOf(b.left + b.width) right=0 top=pxOf(b.top) height=pxOf(b.height) background-color=shade()
+      view position="absolute" left=pxOf(b.left - 1) top=pxOf(b.top - 1) width=pxOf(b.width + 2) height=pxOf(b.height + 2) box-sizing="border-box" border-width=1 border-style="solid" border-color=lineColor() border-radius=(circle ? pxOf(b.width / 2 + 1) : "0px") testId=`${id}-frame`
+      if grid and not circle
+        for i in [1, 2] key=i
+          view position="absolute" left=pxOf(b.left + b.width * i / 3) top=pxOf(b.top) width=1 height=pxOf(b.height) background-color=gridColor()
+          view position="absolute" left=pxOf(b.left) top=pxOf(b.top + b.height * i / 3) width=pxOf(b.width) height=1 background-color=gridColor()
+
+// One handle: 44 points to touch, a bar or a corner to see.
+component CropHandle
+  props
+    id: string
+    name: string
+    box: CropBox
+    label: string
+    value: string
+    now: number
+    active: bool
+    hold: action
+    pull: action
+    letGo: action
+    abandon: action
+    nudge: action
+  derive sideways = name == "left" or name == "right"
+  derive upright = name == "top" or name == "bottom"
+  view
+    view position="absolute" left=pxOf(handleX(name, box) - 22) top=pxOf(handleY(name, box) - 22) width=44 height=44 display="flex" align-items="center" justify-content="center" touch-action="none" user-select="none" cursor=handleCursor(name) tabindex=0 role="slider" aria-label=label aria-orientation=(upright ? "vertical" : "horizontal") aria-valuemin=0 aria-valuemax=100 aria-valuenow=now aria-valuetext=value pointerdown=hold pointermove=pull pointerup=letGo pointercancel=abandon key=nudge testId=`${id}-${name}`
+      view width=(upright ? 28 : (sideways ? 6 : 16)) height=(sideways ? 28 : (upright ? 6 : 16)) border-radius=(sideways or upright ? 3 : 8) background-color=handleColor() border-width=1 border-style="solid" border-color=handleEdge() box-sizing="border-box" scale=(active ? 1.25 : 1) pointer-events="none" aria-hidden=true
+
+component CropTool
+  props
+    label: string
+    icon: string
+    off: bool
+    press: action
+    testId: string
+  view
+    button press=press disabled=off aria-label=label appearance="none" background-color="transparent" width=48 height=48 padding=0 display="flex" align-items="center" justify-content="center" border-radius=24 opacity=(off ? 0.35 : 1) testId=testId
+      if icon == "zoom-in"
+        image "symbol:add" width=24 height=24 color="-exact-label" aria-hidden=true
+      else if icon == "zoom-out"
+        image "symbol:minus-circle" width=24 height=24 color="-exact-label" aria-hidden=true
+      else if icon == "reset"
+        image "symbol:history" width=24 height=24 color="-exact-label" aria-hidden=true
+      else if icon == "flip"
+        svg viewBox="0 0 24 24" width=24 height=24 color="-exact-label" aria-hidden=true
+          path d="M9.5 6v12H3z" fill="currentColor"
+          path d="M14.5 6v12H21z" fill="none" stroke="currentColor" stroke-width=1.6 stroke-linejoin="round"
+          path d="M12 3v18" fill="none" stroke="currentColor" stroke-width=1.6 stroke-linecap="round"
+      else
+        svg viewBox="0 0 24 24" width=24 height=24 color="-exact-label" scale=(icon == "rotate-right" ? "-1 1" : "1 1") aria-hidden=true
+          path d="M12 5a7 7 0 1 1-7 7" fill="none" stroke="currentColor" stroke-width=1.8 stroke-linecap="round"
+          path d="M14.5 1.8 11.3 5l3.2 3.2" fill="none" stroke="currentColor" stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
+
+component CropTools
+  props
+    id: string
+    tools: string[]
+    strings: CropStrings
+    ready: bool
+    canIn: bool
+    canOut: bool
+    turn: action
+    mirror: action
+    zoomed: action
+    reset: action
+  view
+    row justify-content="center" align-items="center" flex-wrap="wrap" gap=4 padding="4px 8px" testId=`${id}-tools`
+      for tool in tools key=tool
+        if tool == "rotate"
+          CropTool(label=strings.rotateLeft, icon="rotate-left", off=(not ready), press=turn(-1), testId=`${id}-rotate-left`)
+          CropTool(label=strings.rotateRight, icon="rotate-right", off=(not ready), press=turn(1), testId=`${id}-rotate-right`)
+        if tool == "flip"
+          CropTool(label=strings.flip, icon="flip", off=(not ready), press=mirror, testId=`${id}-flip`)
+        if tool == "zoom"
+          CropTool(label=strings.zoomOut, icon="zoom-out", off=(not ready or not canOut), press=zoomed(1 / 1.25), testId=`${id}-zoom-out`)
+          CropTool(label=strings.zoomIn, icon="zoom-in", off=(not ready or not canIn), press=zoomed(1.25), testId=`${id}-zoom-in`)
+        if tool == "reset"
+          CropTool(label=strings.reset, icon="reset", off=(not ready), press=reset, testId=`${id}-reset`)

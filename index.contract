@@ -1,0 +1,7 @@
+// exact-crop: an image cropper for Expo Exact in Contract alone, so every
+// host draws it with no native code. `exact-crop/data` writes the cropped
+// file from app.ts with the platform's own encoder.
+
+use CropRect, CropStrings, CropBox from "./src/shapes.contract"
+use cropRatio, cropSizeText from "./src/geometry.contract"
+use ImageCropper from "./src/cropper.contract"

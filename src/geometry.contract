@@ -1,0 +1,59 @@
+// exact-crop: the arithmetic. Stage boxes are points from the stage's top
+// left; picture boxes are pixels of the turned and mirrored picture.
+
+use CropBox, CropStrings from "./shapes.contract"
+
+fn clampTo(n: number, low: number, high: number): number = max(low, min(high, n))
+
+fn partOf(text: string, i: number): number = match text.split(":").at(i) { case some(s) => (match parseNumber(s) { case some(n) => n, case none => 0 }), case none => 0 }
+
+// Width over height for an `aspect`: 0 for "free" and for text that is not a
+// ratio. A circle is always square.
+fn cropRatio(aspect: string, shape: string, width: number, height: number): number = shape == "circle" ? 1 : (aspect == "original" ? (height > 0 ? width / height : 0) : (partOf(aspect, 0) > 0 and partOf(aspect, 1) > 0 ? partOf(aspect, 0) / partOf(aspect, 1) : 0))
+
+// The largest box of `ratio` in the middle of a stage, `inset` from its edges.
+fn boxOfWidth(w: number, ratio: number, stageW: number, stageH: number): CropBox = CropBox(left=(stageW - w) / 2, top=(stageH - w / ratio) / 2, width=w, height=w / ratio)
+fn fitBox(ratio: number, stageW: number, stageH: number, inset: number): CropBox = boxOfWidth(max(1, min(stageW - 2 * inset, (stageH - 2 * inset) * ratio)), ratio, stageW, stageH)
+
+// The widest a box of `ratio` is in a picture.
+fn widest(ratio: number, w: number, h: number): number = min(w, h * ratio)
+
+// A box about a centre, moved inside the picture.
+fn boxAbout(cx: number, cy: number, w: number, h: number, pictureW: number, pictureH: number): CropBox = CropBox(left=clampTo(cx - w / 2, 0, max(0, pictureW - w)), top=clampTo(cy - h / 2, 0, max(0, pictureH - h)), width=w, height=h)
+
+// The largest box of `ratio` (0: the whole picture) about a centre.
+fn largest(ratio: number, cx: number, cy: number, w: number, h: number): CropBox = ratio == 0 ? CropBox(left=0, top=0, width=w, height=h) : boxAbout(cx, cy, widest(ratio, w, h), widest(ratio, w, h) / ratio, w, h)
+
+// A picture's box after a quarter turn of the picture. `by` is 1 clockwise
+// and -1 the other way; `w` and `h` are the picture's before it. Under a
+// locked ratio it stays the share of the widest box that it was.
+fn turned(b: CropBox, by: number, w: number, h: number): CropBox = by > 0 ? CropBox(left=h - b.top - b.height, top=b.left, width=b.height, height=b.width) : CropBox(left=b.top, top=w - b.left - b.width, width=b.height, height=b.width)
+fn lockedTurn(b: CropBox, share: number, ratio: number, w: number, h: number): CropBox = ratio == 0 ? b : boxAbout(b.left + b.width / 2, b.top + b.height / 2, share * widest(ratio, w, h), share * widest(ratio, w, h) / ratio, w, h)
+
+// Which way a handle pulls: -1 its left or top, 1 its right or bottom, 0 not.
+fn pullX(handle: string): number = handle.endsWith("left") ? -1 : (handle.endsWith("right") ? 1 : 0)
+fn pullY(handle: string): number = handle.startsWith("top") ? -1 : (handle.startsWith("bottom") ? 1 : 0)
+
+// A box pulled by a handle inside `bounds`, no side under `least`.
+fn freeLeft(b: CropBox, px: number, dx: number, bounds: CropBox, least: number): number = px < 0 ? clampTo(b.left + dx, min(b.left, bounds.left), b.left + b.width - least) : b.left
+fn freeRight(b: CropBox, px: number, dx: number, bounds: CropBox, least: number): number = px > 0 ? clampTo(b.left + b.width + dx, b.left + least, max(b.left + b.width, bounds.left + bounds.width)) : b.left + b.width
+fn freeTop(b: CropBox, py: number, dy: number, bounds: CropBox, least: number): number = py < 0 ? clampTo(b.top + dy, min(b.top, bounds.top), b.top + b.height - least) : b.top
+fn freeBottom(b: CropBox, py: number, dy: number, bounds: CropBox, least: number): number = py > 0 ? clampTo(b.top + b.height + dy, b.top + least, max(b.top + b.height, bounds.top + bounds.height)) : b.top + b.height
+fn edges(l: number, t: number, r: number, b: number): CropBox = CropBox(left=l, top=t, width=r - l, height=b - t)
+fn freePull(b: CropBox, px: number, py: number, dx: number, dy: number, bounds: CropBox, least: number): CropBox = edges(freeLeft(b, px, dx, bounds, least), freeTop(b, py, dy, bounds, least), freeRight(b, px, dx, bounds, least), freeBottom(b, py, dy, bounds, least))
+
+// The same with the shape kept: the corner opposite stays where it is.
+fn roomWide(b: CropBox, px: number, bounds: CropBox): number = px < 0 ? b.left + b.width - bounds.left : bounds.left + bounds.width - b.left
+fn roomTall(b: CropBox, py: number, bounds: CropBox): number = py < 0 ? b.top + b.height - bounds.top : bounds.top + bounds.height - b.top
+fn lockedWidth(b: CropBox, px: number, py: number, dx: number, dy: number, bounds: CropBox, least: number, ratio: number): number = clampTo((b.width + px * dx + (b.height + py * dy) * ratio) / 2, least * max(1, ratio), max(b.width, min(roomWide(b, px, bounds), roomTall(b, py, bounds) * ratio)))
+fn cornered(b: CropBox, px: number, py: number, w: number, h: number): CropBox = CropBox(left=(px < 0 ? b.left + b.width - w : b.left), top=(py < 0 ? b.top + b.height - h : b.top), width=w, height=h)
+fn lockedPull(b: CropBox, px: number, py: number, dx: number, dy: number, bounds: CropBox, least: number, ratio: number): CropBox = cornered(b, px, py, lockedWidth(b, px, py, dx, dy, bounds, least, ratio), lockedWidth(b, px, py, dx, dy, bounds, least, ratio) / ratio)
+
+fn pulled(b: CropBox, handle: string, dx: number, dy: number, bounds: CropBox, least: number, ratio: number): CropBox = ratio == 0 ? freePull(b, pullX(handle), pullY(handle), dx, dy, bounds, least) : lockedPull(b, pullX(handle), pullY(handle), dx, dy, bounds, least, ratio)
+
+// What two boxes share.
+fn overlap(a: CropBox, b: CropBox): CropBox = edges(max(a.left, b.left), max(a.top, b.top), min(a.left + a.width, b.left + b.width), min(a.top + a.height, b.top + b.height))
+
+fn cropSizeText(size: string, width: number, height: number): string = size.replaceAll("{width}", width.toString()).replaceAll("{height}", height.toString())
+
+fn pxOf(n: number): string = `${n}px`

@@ -1,0 +1,144 @@
+size 390x844
+
+test "opens at the whole picture"
+  clock data
+  clock settle
+  expect tree has "crop-picture"
+  expect text "status" == "0, 0, 1200 × 900"
+  expect tree has "crop-left"
+
+test "an aspect keeps the middle, and a circle is square"
+  clock data
+  clock settle
+  tap "shape-square"
+  clock settle
+  expect text "status" == "150, 0, 900 × 900"
+  expect tree missing "crop-left"
+  tap "shape-circle"
+  clock settle
+  expect text "status" == "150, 0, 900 × 900"
+  tap "shape-wide"
+  clock settle
+  expect text "status" == "0, 0, 1200 × 900"
+
+test "the zoom buttons, and their ends"
+  clock data
+  clock settle
+  expect disabled "crop-zoom-out"
+  tap "crop-zoom-in"
+  clock settle
+  expect text "status" == "120, 90, 960 × 720"
+  expect enabled "crop-zoom-out"
+  tap "crop-zoom-out"
+  clock settle
+  expect text "status" == "0, 0, 1200 × 900"
+
+test "a turn and a mirroring move the rect with the picture"
+  clock data
+  clock settle
+  tap "crop-rotate-right"
+  clock settle
+  expect text "status" == "0, 0, 900 × 1200"
+  expect state rect.rotate == 90
+  tap "crop-flip"
+  clock settle
+  expect state rect.flip == true
+  tap "crop-rotate-right"
+  clock settle
+  expect state rect.rotate == 0
+  expect text "status" == "0, 0, 1200 × 900"
+  tap "crop-reset"
+  clock settle
+  expect state rect.flip == false
+
+test "a square stays square through a turn"
+  clock data
+  clock settle
+  tap "shape-square"
+  clock settle
+  tap "crop-rotate-left"
+  clock settle
+  expect text "status" == "0, 150, 900 × 900"
+  expect state rect.rotate == 270
+
+test "a handle is dragged, and the picture comes to the frame"
+  clock data
+  clock settle
+  tap "crop-left" drag 100 0
+  clock settle
+  expect state rect.y == 0
+  expect state rect.height == 900
+  expect state rect.x >= 300
+  expect state rect.x <= 400
+  tap "crop-reset"
+  clock settle
+  expect text "status" == "0, 0, 1200 × 900"
+
+test "a corner keeps a locked shape"
+  clock data
+  clock settle
+  tap "shape-square"
+  clock settle
+  tap "crop-top-left" drag 80 80
+  clock settle
+  // The corner opposite stays where it was: 1050, 900.
+  expect state rect.x >= 360
+  expect state rect.x <= 372
+  expect state rect.y >= 210
+  expect state rect.y <= 222
+  expect state rect.width >= 678
+  expect state rect.width <= 690
+
+test "the keys move a handle, the picture and the zoom" on web
+  clock data
+  clock settle
+  type "crop-left" key "ArrowRight"
+  clock settle
+  expect text "status" == "29, 0, 1171 × 900"
+  tap "crop-reset"
+  clock settle
+  type "crop-picture" key "+"
+  clock settle
+  expect text "status" == "100, 75, 1000 × 750"
+  type "crop-picture" key "ArrowLeft"
+  clock settle
+  expect text "status" == "76, 75, 1000 × 750"
+
+test "a pinch zooms about its middle" on web
+  clock data
+  clock settle
+  tap "crop-picture" pinch 2
+  clock settle
+  expect state rect.width >= 590
+  expect state rect.width <= 700
+  expect state rect.x >= 250
+  expect state rect.x <= 305
+
+test "a wheel zooms" on web
+  clock data
+  clock settle
+  tap "crop-picture" wheel 0 -100
+  clock settle
+  expect state rect.width == 960
+
+test "a drag moves the picture, with a finger or a mouse" on web
+  clock data
+  clock settle
+  tap "crop-zoom-in"
+  clock settle
+  tap "crop-picture" drag 30 0 mouse
+  clock settle
+  expect state rect.x <= 60
+  expect state rect.width == 960
+
+test "the crop is written and shown" on web
+  clock data
+  clock settle
+  tap "shape-square"
+  clock settle
+  tap "crop-rotate-right"
+  clock settle
+  tap "save"
+  clock data
+  clock settle
+  expect tree has "result-image"

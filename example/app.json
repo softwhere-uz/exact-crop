@@ -1,0 +1,23 @@
+{
+  "host": {
+    "web": {},
+    "linux": {},
+    "android": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "linux": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "ExactCropExample",
+  "short_name": "ExactCropExample",
+  "id": "uz.softwhere.exactcropexample",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "uz.softwhere.exactcropexample",
+    "name": "ExactCropExample"
+  }
+}

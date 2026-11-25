@@ -1,0 +1,296 @@
+// exact-crop: the cropper. A stage with the picture under a frame; what is in
+// the frame is kept. The picture is in a zoomable scroller, so a finger's
+// pan, the pinch, the double tap, the momentum and the bounce are the
+// platform's. The scroller's padding is the frame's distance from the stage's
+// edges, and padding does not zoom, so the picture always reaches the frame's
+// edges and never leaves them. A mouse's drag, a plain wheel, the keys and
+// the handles are written here, as moves of the same scroller.
+
+use CropRect, CropStrings, CropBox from "./shapes.contract"
+use clampTo, cropRatio, fitBox, widest, boxAbout, largest, turned, lockedTurn, pulled, overlap, cropSizeText, pxOf from "./geometry.contract"
+use CropFrame, CropHandle, CropTools, handleLabel, handlePart from "./parts.contract"
+
+// The frame's distance from the stage's edges, which is a handle's reach, and
+// how near the edges a handle may go.
+fn stageInset(): number = 28
+fn stageEdge(): number = 12
+fn leastFrame(): number = 48
+
+component ImageCropper
+  props
+    id: string
+    src: string
+    aspect: string
+    shape: string
+    minSize: number
+    start: option<CropRect>
+    strings: CropStrings
+    tools: string[]
+    change: action
+    failed: action
+  // The picture as it is in the file, upright; then its turn and mirroring.
+  state rawOf = ""
+  state rawW = 0
+  state rawH = 0
+  state turns = 0
+  state flipped = false
+  state stageW = 0
+  state stageH = 0
+  // The frame on the stage, and the scroller: at zoom 1 a picture pixel is
+  // `base` points, the least that covers the frame.
+  state frameBox = CropBox(left=0, top=0, width=0, height=0)
+  state base = 1
+  state zoom = 1
+  state left = 0
+  state top = 0
+  // A handle held, the frame it has drawn, and where the pointer went down.
+  // The scroller stays as it is until the handle is let go.
+  state held = ""
+  state draft = CropBox(left=0, top=0, width=0, height=0)
+  state fromX = 0
+  state fromY = 0
+  // How many of the scroller's next reports may be echoes of a move written
+  // here. A host that takes the offsets before the zoom ends them at the old
+  // zoom's extent, and every host rounds them.
+  state echoes = 0
+  // A mouse dragging the picture.
+  state grabbed = false
+  state grabLeft = 0
+  state grabTop = 0
+
+  derive ready = rawW > 0 and stageW > 0 and frameBox.width > 0
+  derive w = turns % 2 == 0 ? rawW : rawH
+  derive h = turns % 2 == 0 ? rawH : rawW
+  derive ratio = cropRatio(aspect, shape, w, h)
+  derive k = base * zoom
+  derive least = min(max(1, minSize), min(w, h))
+  derive maxZoom = max(1, min(frameBox.width, frameBox.height) / (least * base))
+  derive shown = overlap(CropBox(left=(frameBox.left - left), top=(frameBox.top - top), width=(w * k), height=(h * k)), CropBox(left=stageEdge(), top=stageEdge(), width=(stageW - 2 * stageEdge()), height=(stageH - 2 * stageEdge())))
+  derive kept = CropBox(left=clampTo(left / k, 0, max(0, w - frameBox.width / k)), top=clampTo(top / k, 0, max(0, h - frameBox.height / k)), width=min(w, frameBox.width / k), height=min(h, frameBox.height / k))
+  derive frameNow = held == "" ? frameBox : draft
+  derive live = held == "" ? kept : CropBox(left=((left + draft.left - frameBox.left) / k), top=((top + draft.top - frameBox.top) / k), width=(draft.width / k), height=(draft.height / k))
+  derive sizeText = cropSizeText(strings.size, round(live.width), round(live.height))
+  derive handles = ratio == 0 ? ["top-left", "top", "top-right", "right", "bottom-right", "bottom", "bottom-left", "left"] : ["top-left", "top-right", "bottom-right", "bottom-left"]
+
+  // Tell the app. Whole pixels, inside the picture.
+  action tell(b: CropBox, pw: number, ph: number, quarter: number, mirror: bool)
+    let x = min(round(b.left), pw - 1)
+    let y = min(round(b.top), ph - 1)
+    change(CropRect(x=x, y=y, width=clampTo(round(b.width), 1, pw - x), height=clampTo(round(b.height), 1, ph - y), rotate=quarter * 90, flip=mirror, pictureWidth=pw, pictureHeight=ph))
+  // Frame a box of the picture: the frame takes its shape, as large as the
+  // stage has room for, and the scroller goes to it.
+  action show(b: CropBox, pw: number, ph: number, sw: number, sh: number)
+    let f = fitBox(b.width / b.height, sw, sh, stageInset())
+    let cover = max(f.width / pw, f.height / ph)
+    let scale = f.width / b.width
+    frameBox = f
+    base = cover
+    zoom = max(1, scale / cover)
+    left = b.left * scale
+    top = b.top * scale
+    echoes = 4
+  action keep(b: CropBox)
+    show(b, w, h, stageW, stageH)
+    tell(b, w, h, turns, flipped)
+  // The whole picture, or the most of it the aspect takes.
+  action begin(iw: number, ih: number, sw: number, sh: number)
+    match start
+      case some(s)
+        let odd = (s.rotate / 90) % 2 == 1
+        let pw = odd ? ih : iw
+        let ph = odd ? iw : ih
+        let b = boxAbout(s.x + s.width / 2, s.y + s.height / 2, clampTo(s.width, 1, pw), clampTo(s.height, 1, ph), pw, ph)
+        turns = (s.rotate / 90) % 4
+        flipped = s.flip
+        show(b, pw, ph, sw, sh)
+        tell(b, pw, ph, (s.rotate / 90) % 4, s.flip)
+      case none
+        let b = largest(cropRatio(aspect, shape, iw, ih), iw / 2, ih / 2, iw, ih)
+        turns = 0
+        flipped = false
+        show(b, iw, ih, sw, sh)
+        tell(b, iw, ih, 0, false)
+  action measured(of: string, iw: number, ih: number)
+    if iw > 0 and ih > 0 and (of != rawOf or iw != rawW or ih != rawH)
+      rawOf = of
+      rawW = iw
+      rawH = ih
+      held = ""
+      if stageW > 0
+        begin(iw, ih, stageW, stageH)
+  action sized(sw: number, sh: number)
+    if sw > 2 * leastFrame() and sh > 2 * leastFrame()
+      stageW = sw
+      stageH = sh
+      held = ""
+      if rawW > 0
+        if frameBox.width == 0
+          begin(rawW, rawH, sw, sh)
+        else
+          show(kept, w, h, sw, sh)
+  action unreadable(why: string)
+    rawOf = ""
+    rawW = 0
+    rawH = 0
+    frameBox = CropBox(left=0, top=0, width=0, height=0)
+    failed(why)
+  // Another aspect or shape, about the same middle.
+  action reshaped
+    if rawW > 0 and stageW > 0 and frameBox.width > 0 and ratio != 0
+      keep(largest(ratio, kept.left + kept.width / 2, kept.top + kept.height / 2, w, h))
+  task reshape key=`${aspect} ${shape}`
+    change(reshaped)
+
+  // The platform's pan and pinch. An echo that landed somewhere else is sent
+  // to where it was written again, by a hair's different number so that it is
+  // a write.
+  action moved(x: number, y: number, e: ScrollEvent)
+    if held == "" and frameBox.width > 0 and e.scrollZoom > 0
+      let sameZoom = max(e.scrollZoom - zoom, zoom - e.scrollZoom) < 0.002
+      let offX = max(x - left, left - x)
+      let offY = max(y - top, top - y)
+      if sameZoom and offX < 1 and offY < 1
+        echoes = max(0, echoes - 1)
+      else if echoes > 0
+        let hair = echoes % 2 == 0 ? 0.02 : 0 - 0.02
+        echoes = echoes - 1
+        if sameZoom
+          left = left + hair
+          top = top + hair
+      else
+        follow(x, y, e.scrollZoom)
+  action follow(x: number, y: number, z: number)
+    let s = base * z
+    let wide = min(w, frameBox.width / s)
+    let tall = min(h, frameBox.height / s)
+    zoom = z
+    left = x
+    top = y
+    tell(CropBox(left=clampTo(x / s, 0, w - wide), top=clampTo(y / s, 0, h - tall), width=wide, height=tall), w, h, turns, flipped)
+  // Move the scroller, kept to its ends.
+  action goTo(z: number, x: number, y: number)
+    let s = base * z
+    let l = clampTo(x, 0, max(0, w * s - frameBox.width))
+    let t = clampTo(y, 0, max(0, h * s - frameBox.height))
+    zoom = z
+    left = l
+    top = t
+    echoes = 4
+    tell(CropBox(left=(l / s), top=(t / s), width=min(w, frameBox.width / s), height=min(h, frameBox.height / s)), w, h, turns, flipped)
+  // Zoom by a factor, about a point of the frame.
+  action zoomBy(by: number, fx: number, fy: number)
+    let z = clampTo(zoom * by, 1, maxZoom)
+    goTo(z, (left + fx) * z / zoom - fx, (top + fy) * z / zoom - fy)
+  action zoomed(by: number)
+    if ready
+      zoomBy(by, frameBox.width / 2, frameBox.height / 2)
+
+  // A plain wheel zooms about the pointer; a Control-held wheel, which is a
+  // trackpad's pinch, is the scroller's own.
+  action wheeled(e: WheelEvent)
+    echoes = e.ctrlKey ? 0 : echoes
+    if ready and held == "" and not e.ctrlKey and not e.metaKey
+      preventDefault()
+      let step = min(0.5, max(e.deltaY, 0 - e.deltaY) / 400)
+      zoomBy((e.deltaY > 0 ? 1 / (1 + step) : 1 + step), e.offsetX - frameBox.left, e.offsetY - frameBox.top)
+  // A mouse drags the picture, as a finger does.
+  action grab(e: PointerEvent)
+    echoes = 0
+    if ready and e.pointerType == "mouse" and e.button == 0
+      grabbed = true
+      fromX = e.clientX
+      fromY = e.clientY
+      grabLeft = left
+      grabTop = top
+  action drag(e: PointerEvent)
+    if grabbed
+      goTo(zoom, grabLeft - (e.clientX - fromX), grabTop - (e.clientY - fromY))
+  action release(e: PointerEvent)
+    grabbed = false
+  // The keys on the picture: the arrows move the frame over it the way they
+  // point, by 8 points or, with Shift, 40; plus and minus zoom.
+  action steer(key: string, e: KeyboardEvent)
+    if ready
+      let step = e.shiftKey ? 40 : 8
+      let dx = key == "ArrowRight" ? step : (key == "ArrowLeft" ? 0 - step : 0)
+      let dy = key == "ArrowDown" ? step : (key == "ArrowUp" ? 0 - step : 0)
+      if dx != 0 or dy != 0
+        preventDefault()
+        goTo(zoom, left + dx, top + dy)
+      else if key == "+" or key == "="
+        preventDefault()
+        zoomed(1.2)
+      else if key == "-" or key == "_"
+        preventDefault()
+        zoomed(1 / 1.2)
+
+  // A handle.
+  action hold(name: string, e: PointerEvent)
+    if ready and e.button == 0
+      stopPropagation()
+      held = name
+      draft = frameBox
+      fromX = e.clientX
+      fromY = e.clientY
+  action pull(name: string, e: PointerEvent)
+    if held == name
+      draft = pulled(frameBox, name, e.clientX - fromX, e.clientY - fromY, shown, max(min(leastFrame(), min(frameBox.width, frameBox.height)), least * k), ratio)
+  action letGo(name: string, e: PointerEvent)
+    if held == name
+      keep(live)
+      held = ""
+  action abandon(name: string, e: PointerEvent)
+    held = ""
+  action nudge(name: string, key: string, e: KeyboardEvent)
+    if ready and held == ""
+      let step = e.shiftKey ? 32 : 8
+      let dx = key == "ArrowRight" ? step : (key == "ArrowLeft" ? 0 - step : 0)
+      let dy = key == "ArrowDown" ? step : (key == "ArrowUp" ? 0 - step : 0)
+      if dx != 0 or dy != 0
+        preventDefault()
+        stopPropagation()
+        let d = pulled(frameBox, name, dx, dy, overlap(CropBox(left=(frameBox.left - left), top=(frameBox.top - top), width=(w * k), height=(h * k)), CropBox(left=0, top=0, width=stageW, height=stageH)), max(min(leastFrame(), min(frameBox.width, frameBox.height)), least * k), ratio)
+        keep(CropBox(left=((left + d.left - frameBox.left) / k), top=((top + d.top - frameBox.top) / k), width=(d.width / k), height=(d.height / k)))
+
+  // Quarter turns and mirroring. A mirrored picture turns the other way round
+  // in the file to turn the same way on the screen.
+  action turn(by: number)
+    if ready
+      let quarter = (turns + (flipped ? 4 - by : 4 + by)) % 4
+      let r = cropRatio(aspect, shape, h, w)
+      let b = lockedTurn(turned(kept, by, w, h), kept.width / widest((ratio == 0 ? 1 : ratio), w, h), r, h, w)
+      show(b, h, w, stageW, stageH)
+      tell(b, h, w, quarter, flipped)
+      turns = quarter
+  action mirror
+    if ready
+      let b = CropBox(kept, left=w - kept.left - kept.width)
+      show(b, w, h, stageW, stageH)
+      tell(b, w, h, turns, not flipped)
+      flipped = not flipped
+  action reset
+    if ready
+      let b = largest(cropRatio(aspect, shape, rawW, rawH), rawW / 2, rawH / 2, rawW, rawH)
+      turns = 0
+      flipped = false
+      show(b, rawW, rawH, stageW, stageH)
+      tell(b, rawW, rawH, 0, false)
+
+  view
+    column flex=1 min-height=0 min-width=0 testId=id
+      box resize=sized wheel=wheeled position="relative" flex=1 min-height=0 overflow="hidden" direction="ltr" background-color="-exact-secondary-background" testId=`${id}-stage`
+        // The picture at its own size until it is measured: its box is its
+        // pixels. A point of it shows, since a host loads no picture that is
+        // clipped away whole.
+        for s in [src].filter(x => x != rawOf) key=s
+          box position="absolute" left=0 top=0 width=1 height=1 overflow="hidden" opacity=0 pointer-events="none" aria-hidden=true
+            image s alt="" position="absolute" left=0 top=0 max-width="none" resize=measured(s) error=unreadable
+        if ready
+          scroll id=`${id}-picture` scroll=moved scrollLeft=left scrollTop=top scrollZoom=zoom -exact-min-zoom=1 -exact-max-zoom=maxZoom position="absolute" inset=0 scrollbar-width="none" padding-top=frameBox.top padding-right=(stageW - frameBox.left - frameBox.width) padding-bottom=(stageH - frameBox.top - frameBox.height) padding-left=frameBox.left box-sizing="border-box" tabindex=0 role="group" aria-label=`${strings.picture}, ${sizeText}` key=steer pointerdown=grab pointermove=drag pointerup=release pointercancel=release cursor=(grabbed ? "grabbing" : "grab") testId=`${id}-picture`
+            box position="relative" flex-shrink=0 width=pxOf(w * base) height=pxOf(h * base) overflow="hidden"
+              image src alt="" aria-hidden=true position="absolute" left=pxOf((w - rawW) * base / 2) top=pxOf((h - rawH) * base / 2) width=pxOf(rawW * base) height=pxOf(rawH * base) max-width="none" rotate=`${(flipped ? -90 : 90) * turns}deg` scale=(flipped ? "-1 1" : "1 1") draggable=false testId=`${id}-image`
+          CropFrame(id=id, box=frameNow, stageW=stageW, stageH=stageH, circle=(shape == "circle"), grid=(held != "" or grabbed))
+          for name in handles key=name
+            CropHandle(id=id, name=name, box=frameNow, label=handleLabel(strings, name), value=sizeText, now=handlePart(name, live, w, h), active=(held == name), hold=hold(name), pull=pull(name), letGo=letGo(name), abandon=abandon(name), nudge=nudge(name))
+      if tools.length > 0
+        CropTools(id=id, tools=tools, strings=strings, ready=ready, canIn=(zoom < maxZoom), canOut=(zoom > 1), turn=turn, mirror=mirror, zoomed=zoomed, reset=reset)

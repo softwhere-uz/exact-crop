@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "example",
+      "dependencies": {
+        "exact-crop": "file:vendor/exact-crop-0.1.0.tgz",
+      },
+    },
+  },
+  "packages": {
+    "exact-crop": ["exact-crop@vendor/exact-crop-0.1.0.tgz", {}, "sha512-veDmpFXePDcAJJLPVl02z1ruMzmbjixYVoVc72oI3gcdmUljER4Mp6cIde7iLyEkkLLLYfPK4O/npmot9MD1tw=="],
+  }
+}

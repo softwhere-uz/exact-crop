@@ -1,0 +1,34 @@
+{
+  "name": "exact-crop",
+  "version": "0.1.0",
+  "description": "An image cropper for Expo Exact in pure Contract, so it draws on Android, iOS, macOS, web, Windows and Linux with no native code: aspect ratios, rectangle or circle, pan, pinch and wheel zoom, corner handles, keyboard, quarter turns and mirroring. Plus crop(), which writes the cropped file with the platform's own encoder.",
+  "license": "MIT",
+  "author": "softwhere.uz <kamuranbek1998@gmail.com> (https://github.com/softwhere-uz)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/softwhere-uz/exact-crop.git"
+  },
+  "homepage": "https://github.com/softwhere-uz/exact-crop#readme",
+  "bugs": "https://github.com/softwhere-uz/exact-crop/issues",
+  "keywords": ["exact", "expo-exact", "contract", "crop", "image-crop", "image-cropper", "cropper", "avatar", "rotate", "photo"],
+  "type": "module",
+  "exports": {
+    ".": "./index.contract",
+    "./data": {
+      "types": "./data/index.d.ts",
+      "default": "./data/index.js"
+    }
+  },
+  "files": [
+    "index.contract",
+    "src/*.contract",
+    "data/index.js",
+    "data/index.d.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "bun test test/"
+  }
+}
