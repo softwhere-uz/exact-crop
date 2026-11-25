@@ -24,7 +24,16 @@ Filters, drawing and free rotation are not in 0.1.0.
 
 ## Platform support
 
-@@STATUS@@
+What was run for 0.1.0, with the example on Exact `e2a98fb3`:
+
+| Host | Status |
+| --- | --- |
+| Web | Run: `verify web` clean (12 tests, light and dark, two widths, accessibility tree, largest text). |
+| Linux | Run: 7 tests pass (the other 5 drive pinch, wheel, keys and the file written, on the web only). |
+| Android | Run on an emulator (API 35): two real fingers' pinch and one's pan, handles, turn, the written crop, light, dark and Arabic. No phone. |
+| iOS | Compiles for the simulator. Not run. |
+| macOS, Windows | Not built, not run. |
+
 
 The package has no native code, so hosts that were not run draw the same Contract as those that were. That is an expectation, not a test.
 
@@ -101,6 +110,8 @@ component App
   state photo = ""
   state rect = CropRect(x=0, y=0, width=0, height=0, rotate=0, flip=false, pictureWidth=0, pictureHeight=0)
   state problem = ""
+  action pick
+    showPicker("photo")
   action took(files: Picked[])
     photo = match files.at(0) { case some(f) => f.path, case none => photo }
   action changed(r: CropRect)
@@ -111,7 +122,9 @@ component App
     send cropped = cropPicture(photo, rect)
   view
     main width="100%" height="100%" display="flex" flex-direction="column"
-      input type="file" accept="image/*" change=took aria-label=t("choose")
+      input type="file" id="photo" accept="image/*" display="none" change=took aria-label=t("choose")
+      button press=pick
+        text t("choose")
       if photo != ""
         ImageCropper(id="crop", src=photo, aspect="1:1", shape="circle", minSize=128, start=none, strings=words(), tools=["rotate", "flip", "zoom", "reset"], change=changed, failed=unreadable)
         button press=save buttonStyle="filled"
@@ -194,6 +207,8 @@ tap "crop-picture" drag 30 0 mouse
 
 ### Limits
 
+- Exact's `agent android` pinch sends all its steps before a frame is drawn, and the scroller ends each at the last drawn frame's extent, so a driven pinch lands toward the top left there. Fingers do not.
+- A quick pinch from the whole picture on Android may land a few pixels toward the top left of where it was pinched, for the same reason.
 - A component that owns a task cannot be used in a data-sized `for` or a virtualized list.
 - The picture is measured by the host's image decoder, which draws it upright. Where a host draws a photo's EXIF orientation differently from its `transformImage`, the two would disagree; none of those tested did with the pictures tested.
 

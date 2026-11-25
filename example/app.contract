@@ -38,6 +38,8 @@ component Example
     choice = name
   action took(files: Picked[])
     picked = match files.at(0) { case some(f) => f.path, case none => picked }
+  action choosePicture
+    showPicker("pick")
   action useSample
     picked = ""
   action save
@@ -54,15 +56,16 @@ component Example
             button press=save disabled=(rect.width == 0 or pending(cropped)) buttonStyle="bordered-prominent" testId="save"
               text t("done")
           row gap=8 padding="8px 12px" flex-wrap="wrap" align-items="center"
-            input type="file" accept="image/*" change=took aria-label=t("choose") width="100%" min-width=0 overflow="hidden" box-sizing="border-box" testId="pick"
+            input type="file" id="pick" accept="image/*" display="none" change=took aria-label=t("choose") testId="pick"
+            button press=choosePicture buttonStyle="bordered" testId="choose"
+              text t("choose")
             if picked != ""
               button press=useSample buttonStyle="bordered" testId="use-sample"
                 text t("sample")
-          box padding="0 12px 8px"
-            row role="radiogroup" aria-label=t("aspect") gap=8 flex-wrap="wrap"
-              for c in ["free", "square", "wide", "circle"] key=c
-                button press=choose(c) role="radio" aria-checked=(choice == c) buttonStyle=(choice == c ? "filled" : "bordered") testId=`shape-${c}`
-                  text (c == "free" ? t("free") : (c == "square" ? t("square") : (c == "wide" ? t("wide") : t("circle"))))
+          row role="radiogroup" aria-label=t("aspect") flex-wrap="wrap" margin="0 12px 8px"
+            for c in ["free", "square", "wide", "circle"] key=c
+              button press=choose(c) role="radio" aria-checked=(choice == c) testId=`shape-${c}`
+                text (c == "free" ? t("free") : (c == "square" ? t("square") : (c == "wide" ? t("wide") : t("circle"))))
           if src != ""
             ImageCropper(id="crop", src=src, aspect=(choice == "wide" ? "4:3" : (choice == "square" ? "1:1" : "free")), shape=(choice == "circle" ? "circle" : "rect"), minSize=64, start=none, strings=words(), tools=["rotate", "flip", "zoom", "reset"], change=changed, failed=unreadable)
           text (notice != "" ? notice : rectText(rect)) role="status" padding="4px 16px 12px" font="-exact-footnote" color="-exact-secondary-label" text-align="center" font-variant-numeric="tabular-nums" testId="status"

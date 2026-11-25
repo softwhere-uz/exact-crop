@@ -113,6 +113,14 @@ test "a pinch zooms about its middle" on web
   expect state rect.width <= 700
   expect state rect.x >= 250
   expect state rect.x <= 305
+  // Written to after a pinch that returned to a zoom written before.
+  tap "crop-reset"
+  clock settle
+  expect text "status" == "0, 0, 1200 × 900"
+  tap "crop-picture" pinch 2
+  clock settle
+  expect state rect.width <= 700
+  expect state rect.x >= 250
 
 test "a wheel zooms" on web
   clock data

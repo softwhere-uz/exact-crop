@@ -43,6 +43,15 @@ component ImageCropper
   state zoom = 1
   state left = 0
   state top = 0
+  // The last move written to the scroller, not where a finger has since taken
+  // it: to write back what a pinch reports would set it back by whatever it
+  // moved in between. `odd` makes every write a different value, as a host
+  // moves nothing for the value it was last given, nor for a zoom its last
+  // pinch went through (a pinch from 1 would lose a reset to 1).
+  state putZoom = 1
+  state putLeft = 0
+  state putTop = 0
+  state odd = false
   // A handle held, the frame it has drawn, and where the pointer went down.
   // The scroller stays as it is until the handle is let go.
   state held = ""
@@ -72,6 +81,14 @@ component ImageCropper
   derive sizeText = cropSizeText(strings.size, round(live.width), round(live.height))
   derive handles = ratio == 0 ? ["top-left", "top", "top-right", "right", "bottom-right", "bottom", "bottom-left", "left"] : ["top-left", "top-right", "bottom-right", "bottom-left"]
 
+  action put(z: number, x: number, y: number)
+    zoom = z
+    left = x
+    top = y
+    putZoom = z * (odd ? 0.99998 : 0.99999)
+    putLeft = odd ? x : x + 0.02
+    putTop = odd ? y : y + 0.02
+    odd = not odd
   // Tell the app. Whole pixels, inside the picture.
   action tell(b: CropBox, pw: number, ph: number, quarter: number, mirror: bool)
     let x = min(round(b.left), pw - 1)
@@ -85,9 +102,7 @@ component ImageCropper
     let scale = f.width / b.width
     frameBox = f
     base = cover
-    zoom = max(1, scale / cover)
-    left = b.left * scale
-    top = b.top * scale
+    put(max(1, scale / cover), b.left * scale, b.top * scale)
     echoes = 4
   action keep(b: CropBox)
     show(b, w, h, stageW, stageH)
@@ -96,9 +111,9 @@ component ImageCropper
   action begin(iw: number, ih: number, sw: number, sh: number)
     match start
       case some(s)
-        let odd = (s.rotate / 90) % 2 == 1
-        let pw = odd ? ih : iw
-        let ph = odd ? iw : ih
+        let sideways = (s.rotate / 90) % 2 == 1
+        let pw = sideways ? ih : iw
+        let ph = sideways ? iw : ih
         let b = boxAbout(s.x + s.width / 2, s.y + s.height / 2, clampTo(s.width, 1, pw), clampTo(s.height, 1, ph), pw, ph)
         turns = (s.rotate / 90) % 4
         flipped = s.flip
@@ -142,21 +157,18 @@ component ImageCropper
     change(reshaped)
 
   // The platform's pan and pinch. An echo that landed somewhere else is sent
-  // to where it was written again, by a hair's different number so that it is
-  // a write.
+  // to where it was written again.
   action moved(x: number, y: number, e: ScrollEvent)
     if held == "" and frameBox.width > 0 and e.scrollZoom > 0
       let sameZoom = max(e.scrollZoom - zoom, zoom - e.scrollZoom) < 0.002
       let offX = max(x - left, left - x)
       let offY = max(y - top, top - y)
       if sameZoom and offX < 1 and offY < 1
-        echoes = max(0, echoes - 1)
+        echoes = 0
       else if echoes > 0
-        let hair = echoes % 2 == 0 ? 0.02 : 0 - 0.02
         echoes = echoes - 1
         if sameZoom
-          left = left + hair
-          top = top + hair
+          put(zoom, left, top)
       else
         follow(x, y, e.scrollZoom)
   action follow(x: number, y: number, z: number)
@@ -172,9 +184,7 @@ component ImageCropper
     let s = base * z
     let l = clampTo(x, 0, max(0, w * s - frameBox.width))
     let t = clampTo(y, 0, max(0, h * s - frameBox.height))
-    zoom = z
-    left = l
-    top = t
+    put(z, l, t)
     echoes = 4
     tell(CropBox(left=(l / s), top=(t / s), width=min(w, frameBox.width / s), height=min(h, frameBox.height / s)), w, h, turns, flipped)
   // Zoom by a factor, about a point of the frame.
@@ -286,7 +296,7 @@ component ImageCropper
           box position="absolute" left=0 top=0 width=1 height=1 overflow="hidden" opacity=0 pointer-events="none" aria-hidden=true
             image s alt="" position="absolute" left=0 top=0 max-width="none" resize=measured(s) error=unreadable
         if ready
-          scroll id=`${id}-picture` scroll=moved scrollLeft=left scrollTop=top scrollZoom=zoom -exact-min-zoom=1 -exact-max-zoom=maxZoom position="absolute" inset=0 scrollbar-width="none" padding-top=frameBox.top padding-right=(stageW - frameBox.left - frameBox.width) padding-bottom=(stageH - frameBox.top - frameBox.height) padding-left=frameBox.left box-sizing="border-box" tabindex=0 role="group" aria-label=`${strings.picture}, ${sizeText}` key=steer pointerdown=grab pointermove=drag pointerup=release pointercancel=release cursor=(grabbed ? "grabbing" : "grab") testId=`${id}-picture`
+          scroll id=`${id}-picture` scroll=moved scrollLeft=putLeft scrollTop=putTop scrollZoom=putZoom -exact-min-zoom=1 -exact-max-zoom=maxZoom position="absolute" inset=0 scrollbar-width="none" padding-top=frameBox.top padding-right=(stageW - frameBox.left - frameBox.width) padding-bottom=(stageH - frameBox.top - frameBox.height) padding-left=frameBox.left box-sizing="border-box" tabindex=0 role="group" aria-label=`${strings.picture}, ${sizeText}` key=steer pointerdown=grab pointermove=drag pointerup=release pointercancel=release cursor=(grabbed ? "grabbing" : "grab") testId=`${id}-picture`
             box position="relative" flex-shrink=0 width=pxOf(w * base) height=pxOf(h * base) overflow="hidden"
               image src alt="" aria-hidden=true position="absolute" left=pxOf((w - rawW) * base / 2) top=pxOf((h - rawH) * base / 2) width=pxOf(rawW * base) height=pxOf(rawH * base) max-width="none" rotate=`${(flipped ? -90 : 90) * turns}deg` scale=(flipped ? "-1 1" : "1 1") draggable=false testId=`${id}-image`
           CropFrame(id=id, box=frameNow, stageW=stageW, stageH=stageH, circle=(shape == "circle"), grid=(held != "" or grabbed))
