@@ -24,18 +24,25 @@ Filters, drawing and free rotation are not in 0.1.0.
 
 ## Platform support
 
-What was run for 0.1.0, with the example on Exact `e2a98fb3`:
+What was run for 0.1.0, with the example on Exact `f7788c9e6` (`expo/exact` main, 2026-12-04):
 
 | Host | Status |
 | --- | --- |
-| Web | Run: `verify web` clean (13 tests, light and dark, two widths, accessibility tree, largest text). |
-| Linux | Run: 8 tests pass (the other 5 drive pinch, wheel, keys and the file written, on the web only). |
-| Android | Run on an emulator (API 35): two real fingers' pinch and one's pan, handles, turn, the written crop, a crop opened again, light, dark and Arabic. No phone. |
-| iOS | Compiles for the simulator. Not run. |
+| iOS | **Run on an iPhone 12 (iOS 27.2.1)**, a development build made on Linux, driven through XCUITest: the circle frame, zoom in, a quarter turn, then Crop: `crop()` wrote the round crop with iOS's encoder and the example showed it. |
+| Android | **Run on an API 35 emulator (x86_64)**, driven by hand through adb: the square frame, a corner handle dragged by touch, zoom in, a quarter turn, then Crop: the written file matched the frame. Exact's own `test android` was not run: from WSL it could not drive this emulator, which runs on the Windows side. |
+| Web | `bun exact.mjs verify` clean: 13 tests, light and dark, two widths, the accessibility tree, the largest text size and `contract verify` (0 findings). |
+| Linux | The host builds; 8 tests pass headless, and the other 5 (pinch, wheel, keys, mouse drag and the written file) are web-only. The circle frame was looked at in a screenshot. |
 | macOS, Windows | Not built, not run. |
 
-
 The package has no native code, so hosts that were not run draw the same Contract as those that were. That is an expectation, not a test.
+
+| iPhone: circle | iPhone: the written crop | Android: square, handle dragged | Android: the written crop |
+| --- | --- | --- | --- |
+| <img src=\"docs/screenshots/ios-circle.png\" width=\"200\"> | <img src=\"docs/screenshots/ios-cropped.png\" width=\"200\"> | <img src=\"docs/screenshots/android-square.png\" width=\"200\"> | <img src=\"docs/screenshots/android-cropped.png\" width=\"200\"> |
+
+| Web | Linux (headless) |
+| --- | --- |
+| <img src=\"docs/screenshots/web.png\" width=\"200\"> | <img src=\"docs/screenshots/linux-circle.png\" width=\"200\"> |
 
 What each host can do:
 
@@ -53,20 +60,11 @@ What each host can do:
 
 | exact-crop | Exact |
 | --- | --- |
-| 0.1.0 | Built and tested against `expo/exact` main at `e2a98fb3` (November 2026). |
+| 0.1.0 | Built and tested against `expo/exact` main at `f7788c9e6` (December 2026). The moves from `82be4bdc` and `e2a98fb3` needed no change to the package. |
 
 Exact has no releases yet, so the package names the commit it was tested on.
 
 ## Installation
-
-0.1.0 is not on npm yet (0.0.1 there only reserves the name). Until it is, pack it and depend on the tarball:
-
-```sh
-cd exact-crop && bun pm pack --destination ../my-app/vendor
-cd ../my-app && bun add ./vendor/exact-crop-0.1.0.tgz
-```
-
-Once it is published:
 
 ```sh
 bun add exact-crop

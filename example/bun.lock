@@ -10,6 +10,6 @@
     },
   },
   "packages": {
-    "exact-crop": ["exact-crop@vendor/exact-crop-0.1.0.tgz", {}, "sha512-apXlXTItmHYKpPYO5IAIzAcBKWllOjC3Q2hNcUoNMguAAZGg97p7oqtw7F2mnJtoZG5C5lPqfdLE7a4o0Pk6+Q=="],
+    "exact-crop": ["exact-crop@vendor/exact-crop-0.1.0.tgz", {}, "sha512-NJUykV4AWzhhzq6ZJWXi7jXc/uGe01Q7y37nrtRZGBne/I/iKU5PEmabdHgtYl682Ni3Wr2tdu1/hJ4uAlqwzg=="],
   }
 }
